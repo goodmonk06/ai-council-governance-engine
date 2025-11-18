@@ -1,0 +1,109 @@
+// This is your Prisma schema file
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Council {
+  id          String     @id @default(cuid())
+  slug        String     @unique
+  name        String
+  description String?
+  createdAt   DateTime   @default(now())
+
+  members     Member[]
+  proposals   Proposal[]
+
+  @@index([slug])
+}
+
+model Member {
+  id        String   @id @default(cuid())
+  councilId String
+  name      String
+  email     String
+  role      String   // 'elder' | 'scribe' | 'observer'
+  weight    Float    @default(1.0)
+  createdAt DateTime @default(now())
+
+  council            Council           @relation(fields: [councilId], references: [id], onDelete: Cascade)
+  createdProposals   Proposal[]        @relation("ProposalCreator")
+  comments           ProposalComment[]
+  votes              Vote[]
+  createdDecisions   DecisionRecord[]  @relation("DecisionCreator")
+
+  @@index([councilId])
+  @@index([email])
+}
+
+model Proposal {
+  id                   String   @id @default(cuid())
+  councilId            String
+  title                String
+  descriptionMarkdown  String   @db.Text
+  status               String   @default("draft") // 'draft' | 'open' | 'closed' | 'archived'
+  createdAt            DateTime @default(now())
+  createdByMemberId    String
+
+  council              Council            @relation(fields: [councilId], references: [id], onDelete: Cascade)
+  createdBy            Member             @relation("ProposalCreator", fields: [createdByMemberId], references: [id])
+  comments             ProposalComment[]
+  votes                Vote[]
+  decision             DecisionRecord?
+
+  @@index([councilId])
+  @@index([status])
+  @@index([createdByMemberId])
+}
+
+model ProposalComment {
+  id             String   @id @default(cuid())
+  proposalId     String
+  authorMemberId String
+  bodyMarkdown   String   @db.Text
+  createdAt      DateTime @default(now())
+
+  proposal       Proposal @relation(fields: [proposalId], references: [id], onDelete: Cascade)
+  author         Member   @relation(fields: [authorMemberId], references: [id])
+
+  @@index([proposalId])
+  @@index([authorMemberId])
+}
+
+model Vote {
+  id             String   @id @default(cuid())
+  proposalId     String
+  voterMemberId  String
+  choice         String   // 'yes' | 'no' | 'abstain'
+  weight         Float
+  createdAt      DateTime @default(now())
+
+  proposal       Proposal @relation(fields: [proposalId], references: [id], onDelete: Cascade)
+  voter          Member   @relation(fields: [voterMemberId], references: [id])
+
+  @@unique([proposalId, voterMemberId])
+  @@index([proposalId])
+  @@index([voterMemberId])
+}
+
+model DecisionRecord {
+  id                      String   @id @default(cuid())
+  proposalId              String   @unique
+  summaryMarkdown         String   @db.Text
+  rationaleMarkdown       String   @db.Text
+  outcome                 String   // 'accepted' | 'rejected' | 'tabled'
+  createdAt               DateTime @default(now())
+  createdByMemberId       String
+  aiGeneratedSummaryJson  String?  @db.Text
+
+  proposal                Proposal @relation(fields: [proposalId], references: [id], onDelete: Cascade)
+  createdBy               Member   @relation("DecisionCreator", fields: [createdByMemberId], references: [id])
+
+  @@index([proposalId])
+  @@index([createdByMemberId])
+}
